@@ -1,0 +1,93 @@
+name: verify
+
+# Supervisor step: runs CI and the ChatGPT review on one exact commit of a loop PR,
+# then merges it, sends it back to Claude for a correction round, or hands it to the owner.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+concurrency:
+  group: verify-${{ inputs.pr }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  info:
+    if: vars.LOOP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pr.outputs.sha }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - id: pr
+        run: |
+          DATA=$(gh pr view "${{ inputs.pr }}" --repo "${{ github.repository }}" --json state,isDraft,baseRefName,headRefOid,headRepositoryOwner,labels)
+          echo "$DATA" | jq .
+          [ "$(echo "$DATA" | jq -r .state)" = "OPEN" ] || { echo "PR is not open"; exit 1; }
+          [ "$(echo "$DATA" | jq -r .isDraft)" = "false" ] || { echo "PR is a draft"; exit 1; }
+          [ "$(echo "$DATA" | jq -r .baseRefName)" = "main" ] || { echo "PR does not target main"; exit 1; }
+          [ "$(echo "$DATA" | jq -r .headRepositoryOwner.login)" = "${{ github.repository_owner }}" ] || { echo "PR comes from a fork"; exit 1; }
+          echo "$DATA" | jq -e '.labels | map(.name) | index("loop")' > /dev/null || { echo "Not a loop PR"; exit 1; }
+          echo "sha=$(echo "$DATA" | jq -r .headRefOid)" >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: info
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.info.outputs.sha }}
+
+  review:
+    needs: info
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      verdict: ${{ steps.review.outputs.verdict }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      # The reviewer reads rules and checklist from main, never from the PR branch.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: review
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ needs.info.outputs.sha }}
+          REPO: ${{ github.repository }}
+        run: node scripts/loop/gpt-review.mjs pr
+
+  decide:
+    needs: [info, ci, review]
+    if: always() && needs.info.result == 'success'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Merge, correct or hand over
+        env:
+          PR: ${{ inputs.pr }}
+          SHA: ${{ needs.info.outputs.sha }}
+          CI: ${{ needs.ci.result }}
+          VERDICT: ${{ needs.review.outputs.verdict }}
+        run: node scripts/loop/decide.mjs

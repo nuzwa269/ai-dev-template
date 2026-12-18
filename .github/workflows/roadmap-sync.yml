@@ -1,0 +1,43 @@
+name: roadmap-sync
+
+# Creates GitHub milestones and `ready` issues from docs/ROADMAP.md.
+# Run it with dry_run = false only after you have approved the roadmap: that run is your approval.
+# Batches that already exist (open or closed) are skipped, so it never creates duplicates.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only show what would be created
+        type: boolean
+        default: true
+      start_loop:
+        description: Start the developer right after creating the issues
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sync roadmap
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node scripts/loop/roadmap-sync.mjs
+      - name: Start the loop
+        if: ${{ !inputs.dry_run && inputs.start_loop && vars.LOOP_ENABLED == 'true' }}
+        run: gh workflow run pick-next.yml --repo "$REPO" --ref main

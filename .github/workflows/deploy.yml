@@ -1,0 +1,31 @@
+name: deploy
+
+# Production deploy. The loop never runs this. Only the owner starts it by hand, and the
+# `production` environment should require the owner's approval (Settings > Environments).
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type DEPLOY to confirm
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: inputs.confirm == 'DEPLOY'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: ./scripts/setup.sh
+      - run: ./scripts/check.sh
+      - name: Deploy
+        run: ./scripts/deploy.sh

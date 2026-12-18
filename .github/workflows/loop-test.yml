@@ -1,0 +1,53 @@
+name: loop-test
+
+# End-to-end connectivity test of the whole loop before real development starts.
+# Opens a harmless task; Claude implements it, CI and the ChatGPT supervisor check it,
+# and the PR is closed (never merged). With with_correction = true the supervisor also
+# forces one correction round, so the developer <-> supervisor hand-off is tested both ways.
+on:
+  workflow_dispatch:
+    inputs:
+      with_correction:
+        description: Also test one correction round
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+jobs:
+  start:
+    if: vars.LOOP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Create labels
+        run: node -e "import('./scripts/loop/github.mjs').then(async (g) => { for (const [n, c, d] of g.LABELS) await g.ensureLabel(n, c, d); })"
+      - name: Open the test task
+        run: |
+          OPEN=$(gh issue list --repo "$REPO" --state open --label loop-test --json number -q 'length')
+          if [ "$OPEN" != "0" ]; then echo "A loop test is already open."; exit 1; fi
+          STAMP=$(date -u +%Y%m%d-%H%M%S)
+          LABELS="ready,loop-test"
+          if [ "${{ inputs.with_correction }}" = "true" ]; then LABELS="$LABELS,loop-test-fix"; fi
+          printf '%s\n' \
+            "## Goal" \
+            "Connectivity test of the autonomous loop. This PR is never merged." \
+            "" \
+            "## Acceptance criteria" \
+            "- [ ] Create the file \`docs/loop-test/$STAMP.md\` whose first line is exactly \`Loop test $STAMP\`." \
+            "- [ ] Change no other file." \
+            > /tmp/body.md
+          gh issue create --repo "$REPO" --title "LOOP-TEST: connectivity check $STAMP" --body-file /tmp/body.md --label "$LABELS"
+      - name: Start the developer
+        run: gh workflow run pick-next.yml --repo "$REPO" --ref main

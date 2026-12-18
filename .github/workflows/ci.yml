@@ -1,0 +1,55 @@
+name: ci
+
+# Project checks (scripts/setup.sh + scripts/check.sh) and the loop's own unit tests.
+# verify.yml calls this with the exact commit it is about to merge.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit SHA or ref to test
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  loop-selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Loop scripts parse
+        run: for f in scripts/loop/*.mjs; do node --check "$f"; done
+      - name: Loop unit tests
+        run: node --test scripts/loop/test/*.test.mjs
+      - name: Config and roadmap are valid
+        run: node -e "JSON.parse(require('fs').readFileSync('loop.config.json','utf8'))"
+
+  project-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      # ── Project toolchain ─────────────────────────────────────────────
+      # Add the language setup your project needs here (the owner edits this, not the loop),
+      # for example actions/setup-python, actions/setup-go, or a database service container.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # ──────────────────────────────────────────────────────────────────
+      - name: Install dependencies
+        run: ./scripts/setup.sh
+      - name: Project checks
+        run: ./scripts/check.sh

@@ -1,0 +1,17 @@
+# Loop scratch files
+.loop/
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# Common build output
+node_modules/
+dist/
+build/
+coverage/
+__pycache__/
+.venv/
+playwright-report/
+test-results/

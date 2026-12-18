@@ -1,0 +1,29 @@
+name: plan-review
+
+# Optional step before roadmap-sync: ChatGPT reviews docs/ROADMAP.md once and opens an issue
+# with suggestions. Nothing changes until the owner edits the roadmap.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          REPO: ${{ github.repository }}
+        run: node scripts/loop/gpt-review.mjs plan

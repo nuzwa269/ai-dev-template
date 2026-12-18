@@ -1,0 +1,51 @@
+{
+  "project": {
+    "name": "My Project",
+    "prefix": "APP",
+    "description": "One sentence about what this project is."
+  },
+  "limits": {
+    "maxFixRounds": 3,
+    "maxPrsPerDay": 8,
+    "maxDiffChars": 120000
+  },
+  "gates": {
+    "milestoneApproval": true
+  },
+  "protectedPaths": [
+    "^\\.github/",
+    "^scripts/loop/",
+    "^scripts/deploy\\.sh$",
+    "^CLAUDE\\.md$",
+    "^loop\\.config\\.json$",
+    "^docs/ROADMAP\\.md$",
+    "^docs/DEVELOPER_PROTOCOL\\.md$",
+    "^docs/SUPERVISOR_PROTOCOL\\.md$",
+    "^docs/PROJECT_OVERVIEW\\.md$",
+    "^docs/DECISION_LOG\\.md$"
+  ],
+  "claude": {
+    "maxTurns": 40,
+    "allowedTools": [
+      "Read",
+      "Edit",
+      "Write",
+      "Glob",
+      "Grep",
+      "Bash(./scripts/check.sh)",
+      "Bash(./scripts/setup.sh)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(ls *)"
+    ]
+  },
+  "reports": {
+    "language": "ur",
+    "mentionOwnerOn": [
+      "needs-human",
+      "milestone-done",
+      "roadmap-done",
+      "loop-test"
+    ]
+  }
+}
